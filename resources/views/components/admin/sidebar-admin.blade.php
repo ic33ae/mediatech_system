@@ -40,6 +40,14 @@
                         'count' => $pendingQuotationsCount ?? null,
                     ],
                     [
+                        'label' => 'Customer PO',
+                        'icon' => 'i-order',
+                        'permission' => 'customer_pos.read',
+                        'route' => 'customer-pos.index',
+                        'fallback' => '/customer-pos',
+                        'active' => ['customer-pos.*'],
+                    ],
+                    [
                         'label' => 'Sales Order',
                         'icon' => 'i-order',
                         'permission' => 'sales_orders.read',

@@ -1,108 +1,139 @@
-@extends('admin.layouts.layout')
+@extends('layouts.app')
 
-@section('title', 'Customer PO')
-@section('page_title', 'Customer PO')
-@section('page_breadcrumb', 'Sales / Customer PO')
+@section('title', 'Customer Purchase Order - Meditech System')
+@section('page_title', 'Customer Purchase Order')
+@section('page_breadcrumb', 'Sales & finance / Customer PO')
 
 @section('content')
-{{-- Seluruh interaksi dikelola resources/js/modules/customer-pos.js lewat atribut data-cpo-*. --}}
-<div data-cpo-root data-cpo-index-url="{{ route('customer-pos.index') }}" data-cpo-store-url="{{ route('customer-pos.store') }}" class="space-y-6">
-    <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+    @php
+        $poCollection = $customerPos ?? $orders ?? collect();
+        $totalPoCount = method_exists($poCollection, 'total') ? $poCollection->total() : $poCollection->count();
+        $itemsList = method_exists($poCollection, 'getCollection') ? $poCollection->getCollection() : $poCollection;
+        $receivedCount = $itemsList->where('status', 'Received')->count();
+        $linkedCount = $itemsList->where('status', 'Linked to SO')->count();
+        $poStatuses = $statuses ?? ['Received', 'Linked to SO'];
+    @endphp
+
+    <div class="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
         <div>
-            <p class="text-xs font-bold uppercase tracking-widest text-primary-500">Sales Management</p>
-            <h1 class="mt-1 text-2xl font-bold text-neutral-900">Customer PO</h1>
-            <p class="mt-1 text-sm text-neutral-500">PO dari customer sebagai dasar pembuatan Sales Order. Hanya quotation Approved yang dapat diregistrasi.</p>
+            <div class="mb-1.5 text-[12px] font-bold text-[#0d21a1]">Sales workspace</div>
+            <h1 class="font-heading text-[24px] font-bold leading-tight tracking-[-0.6px] text-[#171717] sm:text-[25px]">
+                Customer Purchase Order
+            </h1>
+            <p class="mt-1.5 max-w-[72ch] text-[12px] leading-relaxed text-[#737373]">
+                Catat dokumen PO yang diterima dari customer sebagai bukti persetujuan dan referensi pembuatan Sales Order.
+            </p>
         </div>
-        @can('customer_pos.create')
-            <button type="button" data-cpo-open-register class="rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700">+ Registrasi Customer PO</button>
-        @endcan
+
+        <div class="flex flex-wrap items-center gap-2">
+            @can('sales_orders.read')
+                @if (\Illuminate\Support\Facades\Route::has('sales-orders.index'))
+                    <a href="{{ route('sales-orders.index') }}"
+                        class="inline-flex items-center justify-center gap-2 rounded-lg border border-[#dedfe6] bg-white px-3.5 py-2.5 text-[12px] font-bold text-[#404040] transition hover:border-[#b4bae2] hover:bg-[#fafafa]">
+                        Lihat Sales Order
+                    </a>
+                @endif
+            @endcan
+
+            @can('customer_pos.create')
+                @if (\Illuminate\Support\Facades\Route::has('customer-pos.create'))
+                    <a href="{{ route('customer-pos.create') }}"
+                        class="inline-flex items-center justify-center gap-2 rounded-lg bg-[#0d21a1] px-3.5 py-2.5 text-[12px] font-bold text-white transition hover:bg-[#091772]">
+                        <svg class="h-4 w-4 fill-none stroke-current [stroke-width:1.7] [stroke-linecap:round] [stroke-linejoin:round]">
+                            <use href="#i-plus"></use>
+                        </svg>
+                        Catat Customer PO
+                    </a>
+                @endif
+            @endcan
+        </div>
     </div>
 
-    <p data-cpo-flash class="hidden rounded-lg bg-green-50 p-3 text-sm text-green-700" role="status"></p>
-
-    <section class="overflow-hidden rounded-xl border border-neutral-200 bg-white">
-        <div class="border-b border-neutral-100 p-4">
-            <input data-cpo-search type="search" autocomplete="off" value="{{ request('search') }}" placeholder="Cari No. PO / quotation / customer..."
-                   class="w-full rounded-lg border border-neutral-200 px-3 py-2 text-sm outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-100 sm:w-96">
+    {{-- Summary Cards --}}
+    <div class="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div class="min-h-[116px] rounded-[12px] border border-[#e8eaf0] bg-white px-[18px] pb-4 pt-[18px] shadow-[0_1px_2px_rgba(20,27,55,0.02)]">
+            <div class="flex items-center justify-between text-[11px] font-semibold text-[#737373]">
+                <span>PO diterima</span>
+                <span class="grid h-[31px] w-[31px] place-items-center rounded-lg bg-[#e7e9f6] text-[#0d21a1]">
+                    <svg class="h-[17px] w-[17px] fill-none stroke-current [stroke-width:1.7] [stroke-linecap:round] [stroke-linejoin:round]">
+                        <use href="#i-order"></use>
+                    </svg>
+                </span>
+            </div>
+            <div class="mt-3 text-[24px] font-bold tracking-[-0.7px] text-[#171717]">
+                {{ number_format($totalPoCount, 0, ',', '.') }}
+            </div>
+            <div class="mt-1 text-[10px] text-[#737373]">Dokumen customer terdaftar</div>
         </div>
-        <div data-cpo-results>
-            @include('sales.customer-pos._results', ['pos' => $pos])
+
+        <div class="min-h-[116px] rounded-[12px] border border-[#e8eaf0] bg-white px-[18px] pb-4 pt-[18px] shadow-[0_1px_2px_rgba(20,27,55,0.02)]">
+            <div class="flex items-center justify-between text-[11px] font-semibold text-[#737373]">
+                <span>Menunggu Sales Order</span>
+                <span class="grid h-[31px] w-[31px] place-items-center rounded-lg bg-[#fdf9ec] text-[#92721a]">
+                    <svg class="h-[17px] w-[17px] fill-none stroke-current [stroke-width:1.7] [stroke-linecap:round] [stroke-linejoin:round]">
+                        <use href="#i-clock"></use>
+                    </svg>
+                </span>
+            </div>
+            <div class="mt-3 text-[24px] font-bold tracking-[-0.7px] text-[#171717]">
+                {{ number_format($receivedCount, 0, ',', '.') }}
+            </div>
+            <div class="mt-1 text-[10px] text-[#737373]">Quotation sudah disetujui</div>
+        </div>
+
+        <div class="min-h-[116px] rounded-[12px] border border-[#e8eaf0] bg-white px-[18px] pb-4 pt-[18px] shadow-[0_1px_2px_rgba(20,27,55,0.02)]">
+            <div class="flex items-center justify-between text-[11px] font-semibold text-[#737373]">
+                <span>Terhubung ke SO</span>
+                <span class="grid h-[31px] w-[31px] place-items-center rounded-lg bg-[#eaf7f0] text-[#16805d]">
+                    <svg class="h-[17px] w-[17px] fill-none stroke-current [stroke-width:1.7] [stroke-linecap:round] [stroke-linejoin:round]">
+                        <use href="#i-trend"></use>
+                    </svg>
+                </span>
+            </div>
+            <div class="mt-3 text-[24px] font-bold tracking-[-0.7px] text-[#171717]">
+                {{ number_format($linkedCount, 0, ',', '.') }}
+            </div>
+            <div class="mt-1 text-[10px] text-[#737373]">Referensi transaksi tersedia</div>
+        </div>
+    </div>
+
+    {{-- Data Panel --}}
+    <section class="overflow-hidden rounded-[12px] border border-[#e8eaf0] bg-white shadow-[0_1px_2px_rgba(20,27,55,0.02)]">
+        <div class="flex flex-wrap items-center gap-2.5 border-b border-[#f0f1f5] px-[18px] py-[14px]">
+            <form method="GET" action="{{ \Illuminate\Support\Facades\Route::has('customer-pos.index') ? route('customer-pos.index') : '#' }}"
+                class="flex flex-1 flex-wrap items-center gap-2.5">
+                <div class="w-full sm:w-[260px]">
+                    <label for="cpo-search" class="sr-only">Cari Customer PO</label>
+                    <input id="cpo-search" type="search" name="search" value="{{ request('search') }}"
+                        placeholder="Cari nomor PO / customer / quotation…"
+                        class="w-full rounded-[7px] border border-[#dedfe6] bg-white px-[11px] py-[9px] text-[12px] text-[#404040] outline-none transition placeholder:text-[#a1a1a1] focus:border-[#5d6ac0] focus:ring-[3px] focus:ring-[#e7e9f6]">
+                </div>
+
+                <div class="w-full sm:w-[190px]">
+                    <label for="cpo-status" class="sr-only">Filter status Customer PO</label>
+                    <select id="cpo-status" name="status"
+                        class="w-full rounded-[7px] border border-[#dedfe6] bg-white px-[11px] py-[9px] text-[12px] text-[#404040] outline-none transition focus:border-[#5d6ac0] focus:ring-[3px] focus:ring-[#e7e9f6]">
+                        <option value="">Semua status</option>
+                        @foreach ($poStatuses as $statusItem)
+                            @php($stVal = is_object($statusItem) ? $statusItem->value : $statusItem)
+                            <option value="{{ $stVal }}" @selected(request('status') === $stVal)>{{ $stVal }}</option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <button type="submit"
+                    class="inline-flex items-center rounded-[7px] border border-[#dedfe6] bg-white px-3.5 py-[9px] text-[12px] font-bold text-[#404040] transition hover:border-[#b4bae2] hover:bg-[#fafafa]">
+                    Filter
+                </button>
+            </form>
+        </div>
+
+        <div id="cpo-results">
+            @include('sales.customer-pos._results')
         </div>
     </section>
 
-    {{-- Modal registrasi --}}
-    <div data-cpo-register-modal class="fixed inset-0 z-[100] hidden items-center justify-center bg-neutral-950/50 p-3 sm:p-6" role="dialog" aria-modal="true">
-        <form data-cpo-register-form enctype="multipart/form-data" class="max-h-[90vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
-            <h2 class="text-lg font-bold text-neutral-900">Registrasi Customer PO</h2>
-            <div>
-                <label class="text-sm font-semibold text-neutral-700" for="cpo-quotation">Quotation (Approved) *</label>
-                <select id="cpo-quotation" name="quotation_id" required class="mt-1 w-full rounded-lg border border-neutral-200 px-3 py-2 text-sm">
-                    <option value="">— Pilih quotation —</option>
-                    @foreach($eligible as $q)
-                        <option value="{{ $q->quotation_id }}">{{ $q->quotation_number }} — {{ $q->bill_to_name_snapshot }}</option>
-                    @endforeach
-                </select>
-            </div>
-            <div>
-                <label class="text-sm font-semibold text-neutral-700" for="cpo-number">No. Customer PO *</label>
-                <input id="cpo-number" name="po_number" required maxlength="120" class="mt-1 w-full rounded-lg border border-neutral-200 px-3 py-2 text-sm">
-            </div>
-            <div>
-                <label class="text-sm font-semibold text-neutral-700" for="cpo-date">Tanggal diterima *</label>
-                <input id="cpo-date" name="received_date" type="date" required value="{{ now()->toDateString() }}" class="mt-1 w-full rounded-lg border border-neutral-200 px-3 py-2 text-sm">
-            </div>
-            <div>
-                <label class="text-sm font-semibold text-neutral-700" for="cpo-file">Lampiran dokumen PO * (PDF/JPG/PNG, maks 5 MB)</label>
-                <input id="cpo-file" name="attachment" type="file" required accept=".pdf,.jpg,.jpeg,.png" class="mt-1 w-full text-sm">
-            </div>
-            <div>
-                <label class="text-sm font-semibold text-neutral-700" for="cpo-notes">Catatan</label>
-                <textarea id="cpo-notes" name="notes" rows="2" maxlength="2000" class="mt-1 w-full rounded-lg border border-neutral-200 px-3 py-2 text-sm"></textarea>
-            </div>
-            <p data-cpo-register-error class="hidden rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert"></p>
-            <div class="flex justify-end gap-2">
-                <button type="button" data-cpo-close class="rounded-lg bg-neutral-100 px-4 py-2 text-sm font-semibold">Batal</button>
-                <button type="submit" class="rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700">Simpan</button>
-            </div>
-        </form>
+    <div class="mt-3.5 rounded-[8px] border border-[#e7e9f6] bg-[#f5f6fb] px-3.5 py-3 text-[11px] leading-relaxed text-[#525252]">
+        <b class="text-[#0d21a1]">Alur:</b> Quotation disetujui → Customer PO diterima dan diregistrasi → Sales membuat Sales Order dari referensi Quotation Approved / Customer PO.
     </div>
-
-    {{-- Modal buat SO dari Customer PO --}}
-    <div data-cpo-so-modal class="fixed inset-0 z-[100] hidden items-center justify-center bg-neutral-950/50 p-3 sm:p-6" role="dialog" aria-modal="true">
-        <form data-cpo-so-form class="max-h-[90vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
-            <h2 class="text-lg font-bold text-neutral-900">Buat Sales Order dari <span data-cpo-so-number></span></h2>
-            <div class="grid gap-4 sm:grid-cols-2">
-                <div>
-                    <label class="text-sm font-semibold text-neutral-700" for="cpo-order-date">Tanggal SO *</label>
-                    <input id="cpo-order-date" name="order_date" type="date" required value="{{ now()->toDateString() }}" class="mt-1 w-full rounded-lg border border-neutral-200 px-3 py-2 text-sm">
-                </div>
-                <div>
-                    <label class="text-sm font-semibold text-neutral-700" for="cpo-delivery-date">Tanggal pengiriman *</label>
-                    <input id="cpo-delivery-date" name="delivery_date" type="date" required class="mt-1 w-full rounded-lg border border-neutral-200 px-3 py-2 text-sm">
-                </div>
-            </div>
-            <div>
-                <label class="text-sm font-semibold text-neutral-700" for="cpo-shipment">Metode pengiriman *</label>
-                <input id="cpo-shipment" name="shipment_method" required maxlength="191" class="mt-1 w-full rounded-lg border border-neutral-200 px-3 py-2 text-sm">
-            </div>
-            <div>
-                <label class="text-sm font-semibold text-neutral-700" for="cpo-ship-name">Ship To (nama)</label>
-                <input id="cpo-ship-name" name="ship_to_name" maxlength="191" class="mt-1 w-full rounded-lg border border-neutral-200 px-3 py-2 text-sm">
-            </div>
-            <div>
-                <label class="text-sm font-semibold text-neutral-700" for="cpo-ship-address">Ship To (alamat)</label>
-                <textarea id="cpo-ship-address" name="ship_to_address" rows="2" class="mt-1 w-full rounded-lg border border-neutral-200 px-3 py-2 text-sm"></textarea>
-            </div>
-            <div>
-                <label class="text-sm font-semibold text-neutral-700" for="cpo-peripheral">Catatan peripheral</label>
-                <textarea id="cpo-peripheral" name="peripheral_notes" rows="2" class="mt-1 w-full rounded-lg border border-neutral-200 px-3 py-2 text-sm"></textarea>
-            </div>
-            <p data-cpo-so-error class="hidden rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert"></p>
-            <div class="flex justify-end gap-2">
-                <button type="button" data-cpo-close class="rounded-lg bg-neutral-100 px-4 py-2 text-sm font-semibold">Batal</button>
-                <button type="submit" class="rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700">Buat Sales Order</button>
-            </div>
-        </form>
-    </div>
-</div>
 @endsection

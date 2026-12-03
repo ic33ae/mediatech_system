@@ -11,33 +11,34 @@
         * { box-sizing: border-box; }
         body { margin: 0; color: #20252b; font: 10pt Arial, Helvetica, sans-serif; }
         .toolbar { display: flex; justify-content: flex-end; gap: 8px; margin: 0 0 18px; }
-        .toolbar button { border: 0; border-radius: 5px; padding: 9px 15px; background: #173f5f; color: #fff; font-weight: bold; cursor: pointer; }
-        .top { display: grid; grid-template-columns: 1.25fr 1fr; gap: 22px; padding-bottom: 14px; border-bottom: 2px solid #222; }
+        .toolbar button { border: 0; border-radius: 5px; padding: 9px 15px; background: #0d21a1; color: #fff; font-weight: bold; cursor: pointer; }
+        .top { display: grid; grid-template-columns: 1.25fr 1fr; gap: 22px; padding-bottom: 14px; border-bottom: 2px solid #0d21a1; }
         .brand { display: flex; align-items: flex-start; gap: 14px; }
         .brand img { width: 92px; height: auto; border: 1px solid #d9dee3; padding: 6px; background: #fff; }
-        .company h1 { margin: 0 0 6px; font-size: 16pt; }
+        .company h1 { margin: 0 0 6px; font-size: 16pt; color: #171717; }
         .company p { margin: 3px 0; line-height: 1.35; color: #4b5563; font-size: 9pt; }
         .meta-wrap { display: flex; flex-direction: column; align-items: flex-end; }
-        .meta-wrap strong.title { font-size: 20pt; margin-bottom: 10px; letter-spacing: 0.5px; }
+        .meta-wrap strong.title { font-size: 20pt; margin-bottom: 10px; letter-spacing: 0.5px; color: #0d21a1; }
         .meta { display: grid; grid-template-columns: max-content 12px max-content; gap: 5px 6px; font-size: 9.5pt; }
         .meta span, .meta strong { white-space: nowrap; }
         .parties { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin: 16px 0 10px; }
-        .panel { background: #f0f2f4; padding: 12px 14px; min-height: 88px; }
+        .panel { background: #f4f5f8; padding: 12px 14px; min-height: 88px; border-left: 3px solid #0d21a1; }
         .panel h3 { margin: 0 0 8px; color: #60666d; font-size: 8.5pt; text-transform: uppercase; letter-spacing: 0.4px; }
         .panel p { margin: 3px 0; white-space: pre-line; font-size: 9.5pt; }
         .shipping { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin: 8px 0 4px; font-size: 9.5pt; }
         table { width: 100%; border-collapse: collapse; margin-top: 8px; }
         thead { display: table-header-group; }
-        th { padding: 9px 8px; background: #173f5f; color: #fff; text-align: left; font-size: 9pt; }
+        th { padding: 9px 8px; background: #0d21a1; color: #fff; text-align: left; font-size: 9pt; }
         td { padding: 9px 8px; border-bottom: 1px solid #cfd4d9; vertical-align: top; font-size: 9.5pt; }
         tr { break-inside: avoid; page-break-inside: avoid; }
         .right { text-align: right; white-space: nowrap; }
         .bottom { display: grid; grid-template-columns: 1fr 330px; gap: 18px; margin-top: 14px; align-items: start; break-inside: avoid; page-break-inside: avoid; }
         .notes { min-height: 95px; border-top: 2px solid #333; border-bottom: 2px solid #333; padding: 8px 0; }
         .notes h3 { margin: 0 0 8px; font-size: 9.5pt; }
-        .totals { background: #f0f2f4; padding: 9px; font-size: 9.5pt; }
+        .totals { background: #f4f5f8; padding: 9px; font-size: 9.5pt; }
         .total-row { display: flex; justify-content: space-between; gap: 15px; padding: 5px 2px; }
-        .grand { margin: 5px -9px -9px; padding: 10px; background: #173f5f; color: #fff; font-weight: bold; font-size: 10pt; }
+        .grand { margin: 5px -9px -9px; padding: 10px; background: #0d21a1; color: #fff; font-weight: bold; font-size: 10pt; }
+        .dn-box { margin-top: 12px; padding: 8px 10px; border: 1px solid #d9dee3; font-size: 8.5pt; color: #374151; }
         .signatures { display: flex; justify-content: space-between; margin-top: 32px; break-inside: avoid; page-break-inside: avoid; }
         .signature { width: 250px; text-align: center; font-size: 9.5pt; }
         .signature .space { height: 55px; }
@@ -57,7 +58,9 @@
 
     <header class="top">
         <div class="brand">
-            <img src="{{ asset('images/meditech-logo-placeholder.svg') }}" alt="Logo PT Meditech Cipta Inovasi">
+            <img src="{{ asset('images/meditech-logo.jpg') }}"
+                 onerror="this.onerror=null;this.src='{{ asset('images/meditech-logo-placeholder.svg') }}';"
+                 alt="Logo PT Meditech Cipta Inovasi">
             <div class="company">
                 <h1>PT Meditech Cipta Inovasi</h1>
                 <p>Jl. Neo Paloma II Blok S10 No 26 Cluster Garden Ville, Desa Ciakar, Kec. Panongan, Kab. Tangerang, Banten.</p>
@@ -71,6 +74,7 @@
                 <span>Tanggal</span><span>:</span><strong>{{ $order->order_date?->translatedFormat('d M Y') }}</strong>
                 <span>Sales</span><span>:</span><strong>{{ $order->sales_name_snapshot }}</strong>
                 <span>Referensi Quotation</span><span>:</span><strong>{{ $order->reference_number ?: '-' }}</strong>
+                <span>Customer PO</span><span>:</span><strong>{{ $order->customerPurchaseOrder?->po_number ?? '-' }}</strong>
                 <span>Pembayaran</span><span>:</span><strong>{{ $order->payment_terms_snapshot ?: 'Sesuai kesepakatan' }}</strong>
             </div>
         </div>
@@ -82,11 +86,11 @@
             <strong>{{ $order->sold_to_name_snapshot }}</strong>
             <p>{{ $order->sold_to_address_snapshot ?: '-' }}</p>
             @if($order->contact_phone_snapshot)<p>Tel. {{ $order->contact_phone_snapshot }}</p>@endif
-            @if($order->attention_snapshot)<p>{{ $order->attention_snapshot }}</p>@endif
+            @if($order->attention_snapshot)<p>Attn. {{ $order->attention_snapshot }}</p>@endif
         </div>
         <div class="panel">
             <h3>Kirim Ke (Ship To)</h3>
-            <strong>{{ $order->ship_to_name_snapshot }}</strong>
+            <strong>{{ $order->ship_to_name_snapshot ?: $order->sold_to_name_snapshot }}</strong>
             <p>{{ $order->ship_to_address_snapshot ?: '-' }}</p>
         </div>
     </section>
@@ -123,6 +127,14 @@
             @endforelse
         </tbody>
     </table>
+
+    @php($printedDeliveryNotes = $deliveryNotes ?? ($order->relationLoaded('goodsIssues') ? $order->goodsIssues : collect()))
+    @if(collect($printedDeliveryNotes)->isNotEmpty())
+        <div class="dn-box">
+            <strong>Referensi Delivery Note (Read-Only):</strong>
+            {{ collect($printedDeliveryNotes)->map(fn($dn) => is_array($dn) ? ($dn['dn_number'] ?? $dn['issue_number'] ?? '') : ($dn->dn_number ?? $dn->issue_number ?? ''))->filter()->join(', ') }}
+        </div>
+    @endif
 
     <section class="bottom">
         <div class="notes">

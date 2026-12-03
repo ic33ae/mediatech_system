@@ -1,66 +1,86 @@
-@use('App\Models\Sales\CustomerPurchaseOrder')
+@php
+    $poCollection = $customerPos ?? $orders ?? collect();
+@endphp
+
 <div class="overflow-hidden">
     <div class="overflow-x-auto" style="scrollbar-gutter: stable;">
-        <table class="w-full min-w-[1000px] divide-y divide-neutral-100 text-left text-sm">
-            <thead class="bg-neutral-50 text-xs font-semibold uppercase tracking-wide text-neutral-500">
-                <tr>
-                    <th class="whitespace-nowrap px-5 py-3">No. Customer PO</th>
-                    <th class="whitespace-nowrap px-5 py-3">Quotation</th>
-                    <th class="whitespace-nowrap px-5 py-3">Customer</th>
-                    <th class="whitespace-nowrap px-5 py-3">Diterima</th>
-                    <th class="whitespace-nowrap px-5 py-3">Lampiran</th>
-                    <th class="whitespace-nowrap px-5 py-3">Status</th>
-                    <th class="whitespace-nowrap px-5 py-3">Aksi</th>
+        <table class="w-full min-w-[1000px] border-collapse text-left">
+            <thead>
+                <tr class="border-b border-[#eee] bg-[#fafafa] text-[11px] font-bold text-[#737373]">
+                    <th class="whitespace-nowrap px-4 py-3">No. Customer PO</th>
+                    <th class="whitespace-nowrap px-4 py-3">Customer</th>
+                    <th class="whitespace-nowrap px-4 py-3">Quotation</th>
+                    <th class="whitespace-nowrap px-4 py-3">Tanggal diterima</th>
+                    <th class="whitespace-nowrap px-4 py-3">Lampiran</th>
+                    <th class="whitespace-nowrap px-4 py-3">Sales Order</th>
+                    <th class="whitespace-nowrap px-4 py-3">Status</th>
+                    <th class="whitespace-nowrap px-4 py-3">Aksi</th>
                 </tr>
             </thead>
-            <tbody class="divide-y divide-neutral-100">
-                @forelse($pos as $po)
-                    <tr class="hover:bg-neutral-50">
-                        <td class="whitespace-nowrap px-5 py-4 font-semibold text-primary-600">{{ $po->po_number }}</td>
-                        <td class="whitespace-nowrap px-5 py-4">{{ $po->quotation?->quotation_number ?? '—' }}</td>
-                        <td class="whitespace-nowrap px-5 py-4">{{ $po->quotation?->bill_to_name_snapshot ?? '—' }}</td>
-                        <td class="whitespace-nowrap px-5 py-4">{{ $po->received_date?->format('d M Y') }}</td>
-                        <td class="whitespace-nowrap px-5 py-4">
-                            <a href="{{ route('customer-pos.attachment', $po) }}" target="_blank" rel="noopener"
-                               class="font-semibold text-primary-600 hover:underline">{{ \Illuminate\Support\Str::limit($po->attachment_original_name, 28) }}</a>
+            <tbody class="divide-y divide-[#f0f1f5] text-[12px] text-[#404040]">
+                @forelse ($poCollection as $po)
+                    @php
+                        $isLinked = ($po->status === 'Linked to SO') || ($po->salesOrder !== null);
+                        $badgeStyle = $isLinked
+                            ? 'bg-[#eaf7f0] text-[#16805d]'
+                            : 'bg-[#fdf5dc] text-[#92721a]';
+                    @endphp
+                    <tr class="transition-colors hover:bg-[#fcfcfe]">
+                        <td class="whitespace-nowrap px-4 py-3.5 font-bold text-[#0d21a1]">
+                            {{ $po->po_number }}
                         </td>
-                        <td class="whitespace-nowrap px-5 py-4">
-                            @if($po->salesOrder)
-                                <span class="rounded-full bg-green-100 px-3 py-1 text-xs font-semibold text-green-700">{{ CustomerPurchaseOrder::STATUS_LINKED }}</span>
-                                <span class="ml-1 text-xs text-neutral-500">{{ $po->salesOrder->so_number }}</span>
-                            @else
-                                <span class="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-700">{{ CustomerPurchaseOrder::STATUS_RECEIVED }}</span>
-                            @endif
+                        <td class="whitespace-nowrap px-4 py-3.5 font-medium text-[#262626]">
+                            {{ $po->quotation?->bill_to_name_snapshot ?? $po->customer?->name ?? '—' }}
                         </td>
-                        <td class="whitespace-nowrap px-5 py-4">
-                            @if(!$po->salesOrder && $po->quotation && $po->quotation->status === 'Approved' && !$po->quotation->trashed())
-                                @can('sales_orders.create')
-                                    <button type="button" data-cpo-so-url="{{ route('customer-pos.create-sales-order', $po) }}"
-                                            data-cpo-number="{{ $po->po_number }}"
-                                            class="font-semibold text-primary-600 hover:underline">Buat SO</button>
-                                @endcan
-                            @else
-                                <span class="text-neutral-400">—</span>
-                            @endif
+                        <td class="whitespace-nowrap px-4 py-3.5 text-[#525252]">
+                            {{ $po->quotation?->quotation_number ?? '—' }}
+                        </td>
+                        <td class="whitespace-nowrap px-4 py-3.5 text-[#525252]">
+                            {{ $po->received_date?->format('d M Y') ?? $po->po_date?->format('d M Y') ?? '—' }}
+                        </td>
+                        <td class="whitespace-nowrap px-4 py-3.5 text-[#525252]">
+                            {{ $po->attachment_name ?? $po->file_name ?? '—' }}
+                        </td>
+                        <td class="whitespace-nowrap px-4 py-3.5 font-semibold text-[#0d21a1]">
+                            {{ $po->salesOrder?->so_number ?? '—' }}
+                        </td>
+                        <td class="whitespace-nowrap px-4 py-3.5">
+                            <span class="inline-flex items-center gap-[5px] whitespace-nowrap rounded-[5px] px-2 py-1 text-[10px] font-bold before:h-[5px] before:w-[5px] before:rounded-full before:bg-current {{ $badgeStyle }}">
+                                {{ $po->status ?? ($isLinked ? 'Linked to SO' : 'Received') }}
+                            </span>
+                        </td>
+                        <td class="whitespace-nowrap px-4 py-3.5">
+                            <div class="flex items-center gap-2.5">
+                                @if (\Illuminate\Support\Facades\Route::has('customer-pos.show'))
+                                    <a href="{{ route('customer-pos.show', $po) }}"
+                                        class="p-1 text-[11px] font-bold text-[#0d21a1] hover:underline">
+                                        Detail
+                                    </a>
+                                @endif
+
+                                @if (!$isLinked && auth()->user()?->can('sales_orders.create') && \Illuminate\Support\Facades\Route::has('sales-orders.create'))
+                                    <a href="{{ route('sales-orders.create', ['customer_po_id' => $po->getKey()]) }}"
+                                        class="p-1 text-[11px] font-bold text-[#0d21a1] hover:underline">
+                                        Buat SO
+                                    </a>
+                                @endif
+                            </div>
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="7" class="px-5 py-12 text-center text-neutral-500">Belum ada Customer PO.</td></tr>
+                    <tr>
+                        <td colspan="8" class="px-4 py-12 text-center text-[12px] text-[#737373]">
+                            Tidak ada data Customer Purchase Order.
+                        </td>
+                    </tr>
                 @endforelse
             </tbody>
         </table>
     </div>
 
-    <div class="flex flex-col gap-3 border-t border-neutral-100 px-4 py-3 text-xs text-neutral-500 sm:flex-row sm:items-center sm:justify-end">
-        <div class="flex flex-wrap items-center gap-3">
-            <span>Menampilkan <strong class="font-medium text-neutral-700">{{ $pos->firstItem() ?? 0 }}–{{ $pos->lastItem() ?? 0 }}</strong> dari <strong class="font-medium text-neutral-700">{{ $pos->total() }}</strong></span>
-            <button type="button" data-cpo-page-url="{{ $pos->previousPageUrl() }}"
-                    class="rounded-md border border-neutral-200 px-3 py-1.5 hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-40"
-                    {{ $pos->onFirstPage() ? 'disabled' : '' }}>Sebelumnya</button>
-            <span class="whitespace-nowrap">Halaman <strong class="font-medium text-neutral-700">{{ $pos->currentPage() }}</strong>/{{ max(1, $pos->lastPage()) }}</span>
-            <button type="button" data-cpo-page-url="{{ $pos->nextPageUrl() }}"
-                    class="rounded-md border border-neutral-200 px-3 py-1.5 hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-40"
-                    {{ !$pos->hasMorePages() ? 'disabled' : '' }}>Berikutnya</button>
+    @if (method_exists($poCollection, 'links'))
+        <div class="border-t border-[#f0f1f5] bg-white px-4 py-3 text-[11px] text-[#737373]">
+            {{ $poCollection->withQueryString()->links() }}
         </div>
-    </div>
+    @endif
 </div>

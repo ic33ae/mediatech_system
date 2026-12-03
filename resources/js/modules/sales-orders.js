@@ -1,250 +1,348 @@
-/**
- * Modul UI Sales Order: filter/pencarian (AJAX), paginasi, modal detail, modal pembatalan,
- * dan halaman cetak. Hanya interaksi tampilan; otorisasi dan aturan bisnis ada di backend.
- *
- * Seluruh hook memakai atribut data-so-* pada Blade (tidak ada script inline di .blade.php).
- */
-const HTML_HEADERS = { 'X-Requested-With': 'XMLHttpRequest', Accept: 'text/html' };
+const resultsSelector = '[data-so-results]';
+const filterFormSelector = '[data-so-filter-form]';
+const detailModalSelector = '[data-so-detail-modal]';
+const cancelModalSelector = '[data-so-cancel-modal]';
+
+let searchDebounceTimer = null;
+let lastFocusedElement = null;
+
+function showToast(message) {
+    const toast = document.getElementById('app-toast');
+    if (!toast || !message) return;
+
+    toast.textContent = message;
+    toast.classList.remove('opacity-0', 'translate-y-2');
+    toast.classList.add('opacity-100', 'translate-y-0');
+
+    window.clearTimeout(toast._hideTimer);
+    toast._hideTimer = window.setTimeout(() => {
+        toast.classList.remove('opacity-100', 'translate-y-0');
+        toast.classList.add('opacity-0', 'translate-y-2');
+    }, 2800);
+}
 
 function csrfToken() {
-    return document.querySelector('meta[name="csrf-token"]')?.content ?? '';
+    return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
 }
 
-function show(el) {
-    el.classList.remove('hidden');
-    el.classList.add('flex');
+function openModal(modal) {
+    if (!modal) return;
+    lastFocusedElement = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+    modal.setAttribute('aria-hidden', 'false');
+    modal.querySelector('[data-so-modal-close]')?.focus();
 }
 
-function hide(el) {
-    el.classList.add('hidden');
-    el.classList.remove('flex');
+function closeModal(modal) {
+    if (!modal) return;
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+    modal.setAttribute('aria-hidden', 'true');
+    if (lastFocusedElement && document.contains(lastFocusedElement)) {
+        lastFocusedElement.focus();
+    }
 }
 
-function initIndexPage(root) {
-    const form = root.querySelector('[data-so-filter-form]');
-    const searchInput = root.querySelector('[data-so-search]');
-    const statusInput = root.querySelector('[data-so-status]');
-    const results = root.querySelector('[data-so-results]');
-    const loading = root.querySelector('[data-so-loading]');
-    const feedback = root.querySelector('[data-so-feedback]');
-    const modal = root.querySelector('[data-so-modal]');
-    const modalContent = root.querySelector('[data-so-modal-content]');
-    const cancelModal = root.querySelector('[data-so-cancel-modal]');
-    const cancelForm = root.querySelector('[data-so-cancel-form]');
-    const cancelNumber = root.querySelector('[data-so-cancel-number]');
-    const cancelError = root.querySelector('[data-so-cancel-error]');
-    const indexUrl = root.dataset.soIndexUrl;
+function closeAllModals() {
+    document.querySelectorAll(`${detailModalSelector}, ${cancelModalSelector}`).forEach(closeModal);
+}
 
-    let debounceTimer;
-    let listRequest;
-    let modalRequest;
-    let cancelUrl = null;
+function syncExportLinks(params) {
+    const query = params.toString();
+    const suffix = query ? `?${query}` : '';
 
-    // ---- Daftar: pencarian, filter, paginasi --------------------------------
-
-    const currentPerPage = () =>
-        root.querySelector('[data-so-per-page-select]')?.value ?? root.dataset.soPerPage ?? '10';
-
-    const buildQuery = () => {
-        const query = new URLSearchParams();
-        if (searchInput.value.trim()) query.set('search', searchInput.value.trim());
-        if (statusInput.value) query.set('status', statusInput.value);
-        query.set('per_page', currentPerPage());
-        return query;
-    };
-
-    async function loadResults(targetUrl = null) {
-        listRequest?.abort();
-        const request = new AbortController();
-        listRequest = request;
-
-        const url = targetUrl || `${indexUrl}?${buildQuery().toString()}`;
-        show(loading);
-        feedback.textContent = 'Memperbarui hasil...';
-
-        try {
-            const response = await fetch(url, { headers: HTML_HEADERS, signal: request.signal });
-            if (!response.ok) throw new Error('Request failed');
-            results.innerHTML = await response.text();
-            const parsed = new URL(url, window.location.origin);
-            window.history.replaceState({}, '', parsed.pathname + parsed.search);
-            feedback.textContent = 'Data diperbarui berdasarkan filter.';
-        } catch (error) {
-            if (error.name !== 'AbortError') feedback.textContent = 'Gagal memuat data. Coba kembali.';
-        } finally {
-            if (listRequest === request) hide(loading);
+    document.querySelectorAll('[data-so-export-csv], [data-so-export-pdf]').forEach((link) => {
+        const baseUrl = link.dataset.baseUrl;
+        if (baseUrl) {
+            link.setAttribute('href', `${baseUrl}${suffix}`);
         }
-    }
-
-    searchInput.addEventListener('input', () => {
-        clearTimeout(debounceTimer);
-        debounceTimer = setTimeout(() => loadResults(), 300);
     });
-    statusInput.addEventListener('change', () => loadResults());
-    form.addEventListener('submit', (event) => {
-        event.preventDefault();
-        clearTimeout(debounceTimer);
-        loadResults();
-    });
-    results.addEventListener('change', (event) => {
-        if (event.target.matches('[data-so-per-page-select]')) loadResults();
-    });
-    results.addEventListener('click', (event) => {
-        const button = event.target.closest('[data-so-page-url]');
-        if (!button || button.disabled || !button.dataset.soPageUrl) return;
-        loadResults(button.dataset.soPageUrl);
-    });
+}
 
-    // ---- Modal detail --------------------------------------------------------
+function currentFilterUrl(overrides = {}) {
+    const form = document.querySelector(filterFormSelector);
+    const baseUrl = form ? form.getAttribute('action') : window.location.pathname;
+    const url = new URL(baseUrl, window.location.origin);
 
-    function closeModal() {
-        modalRequest?.abort();
-        modalRequest = null;
-        hide(modal);
-        modalContent.replaceChildren();
-        document.body.classList.remove('overflow-hidden');
-    }
-
-    async function openDetail(url) {
-        modalRequest?.abort();
-        const request = new AbortController();
-        modalRequest = request;
-
-        const loadingBox = document.createElement('div');
-        loadingBox.className = 'rounded-xl bg-white p-8 text-center';
-        loadingBox.textContent = 'Memuat...';
-        modalContent.replaceChildren(loadingBox);
-        show(modal);
-        document.body.classList.add('overflow-hidden');
-
-        try {
-            const response = await fetch(url, { headers: HTML_HEADERS, signal: request.signal });
-            if (!response.ok) throw new Error('Gagal memuat modal');
-            const html = await response.text();
-            // Hindari respons lama menimpa modal yang lebih baru.
-            if (modalRequest === request) modalContent.innerHTML = html;
-        } catch (error) {
-            if (modalRequest === request && error.name !== 'AbortError') {
-                loadingBox.textContent = 'Tidak dapat memuat detail. Silakan coba lagi.';
+    if (form) {
+        const formData = new FormData(form);
+        for (const [key, value] of formData.entries()) {
+            const trimmed = String(value ?? '').trim();
+            if (trimmed !== '') {
+                url.searchParams.set(key, trimmed);
             }
         }
     }
 
-    // ---- Modal pembatalan ----------------------------------------------------
-
-    function openCancel(url, number) {
-        cancelUrl = url;
-        cancelNumber.textContent = number;
-        cancelError.classList.add('hidden');
-        cancelError.textContent = '';
-        cancelForm.reset();
-        show(cancelModal);
-        cancelForm.querySelector('textarea')?.focus();
+    for (const [key, value] of Object.entries(overrides)) {
+        if (value === null || value === undefined || value === '') {
+            url.searchParams.delete(key);
+        } else {
+            url.searchParams.set(key, String(value));
+        }
     }
 
-    function closeCancel() {
-        cancelUrl = null;
-        hide(cancelModal);
-    }
+    return url;
+}
 
-    function showCancelError(message) {
-        cancelError.textContent = message;
-        cancelError.classList.remove('hidden');
-    }
+async function fetchResults(targetUrl, pushState = true) {
+    const container = document.querySelector(resultsSelector);
+    if (!container) return;
 
-    cancelForm.addEventListener('submit', async (event) => {
-        event.preventDefault();
-        if (!cancelUrl) return;
+    const url = targetUrl instanceof URL ? targetUrl : new URL(targetUrl, window.location.origin);
+    container.classList.add('opacity-60', 'pointer-events-none');
 
-        const submit = cancelForm.querySelector('button[type="submit"]');
-        const label = submit.textContent;
-        submit.disabled = true;
-        submit.textContent = 'Memproses...';
+    try {
+        const response = await fetch(url.toString(), {
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest',
+                Accept: 'text/html, application/json',
+            },
+        });
 
-        try {
-            const response = await fetch(cancelUrl, {
-                method: 'POST',
-                headers: {
-                    'X-CSRF-TOKEN': csrfToken(),
-                    'X-Requested-With': 'XMLHttpRequest',
-                    Accept: 'application/json',
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({ reason: new FormData(cancelForm).get('reason') }),
-            });
-            const payload = await response.json().catch(() => ({}));
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+        }
 
-            if (!response.ok) {
-                const fromErrors = payload.errors ? Object.values(payload.errors).flat().join(' ') : '';
-                showCancelError(fromErrors || payload.message || 'Gagal membatalkan Sales Order.');
-                return;
+        const contentType = response.headers.get('content-type') ?? '';
+        if (contentType.includes('application/json')) {
+            const payload = await response.json();
+            if (typeof payload.html === 'string') {
+                container.innerHTML = payload.html;
             }
-
-            closeCancel();
-            closeModal();
-            await loadResults();
-            feedback.textContent = payload.message || 'Sales Order dibatalkan.';
-        } catch {
-            showCancelError('Terjadi kesalahan koneksi. Silakan coba lagi.');
-        } finally {
-            submit.disabled = false;
-            submit.textContent = label;
-        }
-    });
-
-    // ---- Delegasi klik (tombol di daftar maupun di dalam modal) --------------
-
-    root.addEventListener('click', (event) => {
-        const detail = event.target.closest('[data-so-detail-url]');
-        if (detail) {
-            event.preventDefault();
-            openDetail(detail.dataset.soDetailUrl);
-            return;
+        } else {
+            container.innerHTML = await response.text();
         }
 
-        const cancel = event.target.closest('[data-so-cancel-url]');
-        if (cancel) {
-            event.preventDefault();
-            openCancel(cancel.dataset.soCancelUrl, cancel.dataset.soNumber ?? '');
-            return;
+        const exportParams = new URLSearchParams();
+        if (url.searchParams.get('search')) exportParams.set('search', url.searchParams.get('search'));
+        if (url.searchParams.get('status')) exportParams.set('status', url.searchParams.get('status'));
+        syncExportLinks(exportParams);
+
+        if (pushState) {
+            window.history.replaceState({}, '', url.toString());
         }
-
-        if (event.target.closest('[data-so-cancel-close]') || event.target === cancelModal) {
-            closeCancel();
-            return;
-        }
-
-        if (event.target.closest('[data-so-modal-close]') || event.target === modal) {
-            closeModal();
-        }
-    });
-
-    document.addEventListener('keydown', (event) => {
-        if (event.key !== 'Escape') return;
-        if (!cancelModal.classList.contains('hidden')) closeCancel();
-        else if (!modal.classList.contains('hidden')) closeModal();
-    });
-}
-
-function initPrintPage() {
-    const trigger = document.querySelector('[data-so-print-trigger]');
-    if (!trigger) return;
-
-    trigger.addEventListener('click', () => window.print());
-
-    if (new URLSearchParams(window.location.search).has('autoprint')) {
-        window.addEventListener('load', () => window.print());
+    } catch {
+        window.location.assign(url.toString());
+    } finally {
+        container.classList.remove('opacity-60', 'pointer-events-none');
     }
 }
 
-export function initSalesOrders() {
-    const root = document.querySelector('[data-so-root]');
-    if (root) initIndexPage(root);
-    initPrintPage();
+async function openDetailModal(detailUrl) {
+    const modal = document.querySelector(detailModalSelector);
+    const body = modal?.querySelector('[data-so-detail-body]');
+    if (!modal || !body) return;
+
+    body.innerHTML = '<div class="py-12 text-center text-[12px] text-[#737373]">Memuat detail Sales Order…</div>';
+    openModal(modal);
+
+    try {
+        const response = await fetch(detailUrl, {
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest',
+                Accept: 'text/html, application/json',
+            },
+        });
+
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+        }
+
+        const contentType = response.headers.get('content-type') ?? '';
+        if (contentType.includes('application/json')) {
+            const payload = await response.json();
+            body.innerHTML = payload.html ?? '<div class="py-8 text-center text-[#b54740]">Gagal memuat detail.</div>';
+        } else {
+            body.innerHTML = await response.text();
+        }
+    } catch {
+        body.innerHTML = '<div class="py-8 text-center text-[12px] text-[#b54740]">Gagal memuat detail Sales Order. Silakan coba lagi.</div>';
+    }
 }
 
-if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initSalesOrders);
-} else {
-    initSalesOrders();
+function openCancelModal(cancelUrl, soNumber) {
+    const detailModal = document.querySelector(detailModalSelector);
+    if (detailModal && !detailModal.classList.contains('hidden')) {
+        closeModal(detailModal);
+    }
+
+    const modal = document.querySelector(cancelModalSelector);
+    const form = modal?.querySelector('[data-so-cancel-form]');
+    const numberEl = modal?.querySelector('[data-so-cancel-number]');
+    const errorEl = modal?.querySelector('[data-so-cancel-error]');
+    const reasonInput = form?.querySelector('[name="reason"]');
+    if (!modal || !form) return;
+
+    form.setAttribute('action', cancelUrl);
+    if (numberEl) numberEl.textContent = soNumber ? `(${soNumber})` : '';
+    if (reasonInput) reasonInput.value = '';
+    if (errorEl) {
+        errorEl.textContent = '';
+        errorEl.classList.add('hidden');
+    }
+
+    openModal(modal);
+    reasonInput?.focus();
 }
+
+document.addEventListener('submit', async (event) => {
+    const filterForm = event.target instanceof Element ? event.target.closest(filterFormSelector) : null;
+    if (filterForm) {
+        event.preventDefault();
+        window.clearTimeout(searchDebounceTimer);
+        await fetchResults(currentFilterUrl({ page: null }));
+        return;
+    }
+
+    const cancelForm = event.target instanceof Element ? event.target.closest('[data-so-cancel-form]') : null;
+    if (!cancelForm) return;
+
+    event.preventDefault();
+    const submitBtn = cancelForm.querySelector('[data-so-cancel-submit]');
+    const errorEl = cancelForm.querySelector('[data-so-cancel-error]');
+    const reasonInput = cancelForm.querySelector('[name="reason"]');
+    const reason = String(reasonInput?.value ?? '').trim();
+
+    if (!reason) {
+        if (errorEl) {
+            errorEl.textContent = 'Alasan pembatalan wajib diisi.';
+            errorEl.classList.remove('hidden');
+        }
+        reasonInput?.focus();
+        return;
+    }
+
+    if (errorEl) {
+        errorEl.textContent = '';
+        errorEl.classList.add('hidden');
+    }
+
+    if (submitBtn) submitBtn.disabled = true;
+
+    try {
+        const response = await fetch(cancelForm.getAttribute('action'), {
+            method: 'POST',
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRF-TOKEN': csrfToken(),
+                Accept: 'application/json',
+            },
+            body: new FormData(cancelForm),
+        });
+
+        const contentType = response.headers.get('content-type') ?? '';
+        const payload = contentType.includes('application/json') ? await response.json() : {};
+
+        if (!response.ok) {
+            const validationMessage =
+                payload?.errors?.reason?.[0] ??
+                payload?.message ??
+                'Gagal membatalkan Sales Order.';
+            if (errorEl) {
+                errorEl.textContent = validationMessage;
+                errorEl.classList.remove('hidden');
+            }
+            return;
+        }
+
+        closeAllModals();
+        showToast(payload?.message ?? 'Sales Order berhasil dibatalkan.');
+        await fetchResults(new URL(window.location.href), false);
+    } catch {
+        cancelForm.submit();
+    } finally {
+        if (submitBtn) submitBtn.disabled = false;
+    }
+});
+
+document.addEventListener('input', (event) => {
+    const target = event.target;
+    if (!(target instanceof Element) || !target.matches('[data-so-search-input]')) return;
+
+    window.clearTimeout(searchDebounceTimer);
+    searchDebounceTimer = window.setTimeout(() => {
+        fetchResults(currentFilterUrl({ page: null }));
+    }, 300);
+});
+
+document.addEventListener('change', (event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+
+    if (target.matches('[data-so-status-select]')) {
+        fetchResults(currentFilterUrl({ page: null }));
+        return;
+    }
+
+    if (target.matches('[data-so-per-page-select]')) {
+        const perPage = target.value;
+        const hiddenPerPage = document.querySelector('[data-so-per-page-input]');
+        if (hiddenPerPage) hiddenPerPage.value = perPage;
+        fetchResults(currentFilterUrl({ per_page: perPage, page: 1 }));
+    }
+});
+
+document.addEventListener('click', (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target) return;
+
+    const detailBtn = target.closest('[data-so-detail-url]');
+    if (detailBtn) {
+        event.preventDefault();
+        openDetailModal(detailBtn.dataset.soDetailUrl);
+        return;
+    }
+
+    const cancelBtn = target.closest('[data-so-cancel-url]');
+    if (cancelBtn) {
+        event.preventDefault();
+        openCancelModal(cancelBtn.dataset.soCancelUrl, cancelBtn.dataset.soNumber ?? '');
+        return;
+    }
+
+    const toastBtn = target.closest('[data-so-toast]');
+    if (toastBtn) {
+        event.preventDefault();
+        showToast(toastBtn.dataset.soToast);
+        return;
+    }
+
+    const pageBtn = target.closest('[data-so-page-url]');
+    if (pageBtn && !pageBtn.hasAttribute('disabled') && pageBtn.dataset.soPageUrl) {
+        event.preventDefault();
+        fetchResults(pageBtn.dataset.soPageUrl);
+        return;
+    }
+
+    const resetLink = target.closest('[data-so-reset-filter]');
+    if (resetLink) {
+        event.preventDefault();
+        const form = document.querySelector(filterFormSelector);
+        if (form) {
+            const searchInput = form.querySelector('[data-so-search-input]');
+            const statusSelect = form.querySelector('[data-so-status-select]');
+            if (searchInput) searchInput.value = '';
+            if (statusSelect) statusSelect.value = '';
+        }
+        fetchResults(resetLink.getAttribute('href'));
+        return;
+    }
+
+    if (target.closest('[data-so-modal-close]')) {
+        event.preventDefault();
+        closeAllModals();
+        return;
+    }
+
+    if (target.matches(`${detailModalSelector}, ${cancelModalSelector}`)) {
+        closeModal(target);
+    }
+});
+
+document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+        closeAllModals();
+    }
+});
